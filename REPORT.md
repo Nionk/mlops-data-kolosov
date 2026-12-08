@@ -181,3 +181,65 @@ Dataset version (например, 1.0.0) — это просто понятны
 
 7. В каком сценарии этой работы удобнее DVC, а в каком ClearML Dataset?
 DVC оказался удобнее, когда нужно вести версии данных параллельно с кодом в Git и сливать разные ветки изменений через git merge. ClearML Dataset удобнее, когда нужно быстро скачать сразу несколько разных версий в отдельные папки по их ID (без постоянных переключений веток туда-сюда) и наглядно посмотреть историю изменений в веб-интерфейсе.
+
+## Эксперименты
+
+### Окружение
+
+- Python: 3.12.7
+- MLflow: 3.18.0
+- ClearML: 2.1.12
+- scikit-learn: 1.9.1
+
+### Данные и схема split
+
+- ClearML Dataset ID (`WINE_ID`): `8cad7646de6f45a59946db9bc050b37c`
+- SHA-256 файла `wine.csv` (`WINE_SHA256`): `38860ba04ace4d402242340bcf40be4bd6f4ebde9144a3dc89dc12c20f7f8e60`
+- Схема разделения: `train` / `validation` / `test` в долях `60% / 20% / 20%` (106 / 36 / 36 строк), стратификация по `target`, единый `random_state = 42`. Выборка `test` не использовалась при подборе модели.
+
+### MLflow и ClearML
+
+- Адрес MLflow Tracking Server: `http://127.0.0.1:5000` (backend store: `sqlite:///mlflow.db`, artifact root: `./mlartifacts`)
+- MLflow Experiment: `miit-mlops-practice-4-kolosov` (Experiment ID: `1`)
+- Лучший MLflow Run ID: `a62475a77e2c49628eb0952d916dade1`
+- ClearML Project / Task: `MIIT/MLOps/practice_4/kolosov` / `wine-best-model`
+- ClearML Task ID: `315e5fa25092455ca4c0c66d72cc20e8`
+- ClearML Model ID: `0a490dbdce674d2dacb9ad03b8f50654`
+
+### Таблица запусков
+
+| run ID | model family | основные параметры | validation F1 | training time (s) |
+|---|---|---|---:|---:|
+| `a62475a77e2c49628eb0952d916dade1` | random_forest | `n_estimators=200, max_depth=None` | 0.9724 | 0.2998 |
+| `a69279a614254f77bfdd32fbcdd59432` | random_forest | `n_estimators=50, max_depth=3` | 0.9724 | 0.0690 |
+| `493a32f757e24726a61757477fd6780f` | random_forest | `n_estimators=100, max_depth=5` | 0.9448 | 0.1263 |
+| `b349e4652f2540ef8b3027ef9683e744` | logistic_regression | `C=1.0, solver=lbfgs, max_iter=1000` | 0.9435 | 0.0109 |
+| `620db347424d40bfb6404383310c6eb7` | logistic_regression | `C=0.1, solver=lbfgs, max_iter=1000` | 0.9435 | 0.0209 |
+| `aeeb2054a47f4e18a9c31be14513ba0c` | logistic_regression | `C=10.0, solver=lbfgs, max_iter=1000` | 0.9147 | 0.0100 |
+
+### Обоснование выбора лучшей модели
+
+Выбор проводился строго по метрике `f1_weighted` на `validation` через `mlflow.search_runs`. Лучший результат (`0.9724`) показали конфигурации `RandomForestClassifier`, опередив `LogisticRegression` (максимум `0.9435` при `C=0.1` и `C=1.0`). Первым в отсортированной таблице оказался запуск `rf-est-200-depth-none` (`a62475a77e2c49628eb0952d916dade1`), для него была выполнена загрузка из MLflow по `runs:/a62475a77e2c49628eb0952d916dade1/model`, автоматическая проверка совпадения предсказаний и однократная оценка на `test`.
+
+### Анализ времени обучения и качества
+
+- `LogisticRegression` обучается быстрее всех — около `0.01–0.02` сек, но уступает по качеству на `validation` (`0.9147–0.9435`), а при ослаблении регуляризации (`C=10.0`) качество падает.
+- `RandomForestClassifier` обучается медленнее (`0.069–0.300` сек), причём время растёт примерно пропорционально числу деревьев `n_estimators` (50 -> 100 -> 200).
+- Вывод: на небольшом датасете Wine (178 строк) абсолютное время обучения всех моделей меньше трети секунды, поэтому приоритет имеет качество — `RandomForestClassifier` выигрывает у `LogisticRegression` по `validation F1` почти на 3 п.п. При необходимости ускорить обучение в 4 раза без потери качества на validation можно использовать `rf-est-50-depth-3` (`0.069` сек против `0.300` сек при том же `F1 = 0.9724`).
+
+### Test-метрики лучшей модели
+
+- `test_accuracy`: `0.9444`
+- `test_precision_weighted`: `0.9491`
+- `test_recall_weighted`: `0.9444`
+- `test_f1_weighted`: `0.9435`
+
+### Запуск в чистом окружении
+
+```bash
+git clone https://github.com/Nionk/mlops-data-kolosov.git
+cd mlops-data-kolosov
+poetry install
+poetry run mlflow server --backend-store-uri sqlite:///mlflow.db --default-artifact-root ./mlartifacts --host 127.0.0.1 --port 5000
+poetry run python run_experiments.py --tracking-uri http://127.0.0.1:5000 --dataset-id 8cad7646de6f45a59946db9bc050b37c --expected-sha256 38860ba04ace4d402242340bcf40be4bd6f4ebde9144a3dc89dc12c20f7f8e60
+```

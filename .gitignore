@@ -6,3 +6,8 @@ clearml_downloads/
 clearml.conf
 .dvc/cache/
 .dvc/tmp/
+mlflow.db
+mlruns/
+mlartifacts/
+artifacts/
+.pytest_cache/

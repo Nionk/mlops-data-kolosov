@@ -1,0 +1,18 @@
+{
+  "experiment_id": "1",
+  "run_id": "a62475a77e2c49628eb0952d916dade1",
+  "model_family": "random_forest",
+  "dataset_id": "8cad7646de6f45a59946db9bc050b37c",
+  "dataset_sha256": "38860ba04ace4d402242340bcf40be4bd6f4ebde9144a3dc89dc12c20f7f8e60",
+  "accepts_original_columns": true,
+  "predictions_match": true,
+  "has_signature": true,
+  "params_complete": true,
+  "metrics_complete": true,
+  "test_metrics": {
+    "accuracy": 0.9444444444444444,
+    "precision_weighted": 0.949106449106449,
+    "recall_weighted": 0.9444444444444444,
+    "f1_weighted": 0.9435246235246235
+  }
+}
